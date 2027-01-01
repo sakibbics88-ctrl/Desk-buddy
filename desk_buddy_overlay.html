@@ -1,0 +1,1899 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>অ্যানিমেটেড ডেস্ক বাডি — ওভারলে ইন্টারফেস</title>
+<style>
+  :root {
+    --bg: #050811;
+    --panel: rgba(12, 18, 32, 0.78);
+    --panel-border: rgba(56, 189, 248, 0.22);
+    --accent: #38bdf8;
+    --accent-glow: rgba(56, 189, 248, 0.55);
+    --accent-2: #818cf8;
+    --text: #f1f5f9;
+    --muted: #94a3b8;
+    --ok: #34d399;
+    --warn: #fbbf24;
+    --danger: #f87171;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+
+  html, body {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: var(--bg);
+    color: var(--text);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans Bengali", sans-serif;
+    user-select: none;
+  }
+
+  /* Subtle animated ambient backdrop */
+  #backdrop {
+    position: fixed;
+    inset: 0;
+    background:
+      radial-gradient(60% 55% at 50% 48%, rgba(56, 189, 248, 0.14), transparent 70%),
+      radial-gradient(40% 40% at 15% 85%, rgba(129, 140, 248, 0.10), transparent 65%),
+      radial-gradient(35% 35% at 88% 20%, rgba(52, 211, 153, 0.07), transparent 65%),
+      #050811;
+    transition: background 0.6s ease;
+    z-index: 0;
+  }
+
+  /* Simulated Android Home Screen behind the floating overlay when Overlay Mode is ON */
+  #androidSim {
+    position: fixed;
+    inset: 0;
+    z-index: 1;
+    display: none;
+    background: linear-gradient(135deg, #1e293b 0%, #0f172a 45%, #1e1b4b 100%);
+    padding: 20px 28px;
+    flex-direction: column;
+    justify-content: space-between;
+  }
+  body.overlay-mode #androidSim { display: flex; }
+  body.overlay-mode #backdrop { opacity: 0.12; }
+
+  .sim-status {
+    display: flex;
+    justify-content: space-between;
+    font-size: 12px;
+    color: #cbd5e1;
+    opacity: 0.85;
+  }
+  .sim-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(78px, 1fr));
+    gap: 16px;
+    max-width: 680px;
+    margin: auto;
+    width: 100%;
+  }
+  .sim-app {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    font-size: 11px;
+    color: #e2e8f0;
+  }
+  .sim-icon {
+    width: 52px;
+    height: 52px;
+    border-radius: 14px;
+    display: grid;
+    place-items: center;
+    font-size: 22px;
+    background: rgba(255,255,255,0.1);
+    backdrop-filter: blur(8px);
+    border: 1px solid rgba(255,255,255,0.12);
+  }
+  .sim-note {
+    text-align: center;
+    font-size: 12px;
+    color: #94a3b8;
+    background: rgba(0,0,0,0.35);
+    padding: 6px 12px;
+    border-radius: 999px;
+    align-self: center;
+  }
+
+  /* Main Buddy Window (becomes draggable floating overlay in overlay-mode) */
+  #buddyStage {
+    position: fixed;
+    inset: 0;
+    z-index: 10;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    padding: 16px 22px;
+    transition: box-shadow 0.3s ease, border-radius 0.3s ease, border-color 0.3s ease, background 0.3s ease;
+  }
+
+  body.overlay-mode #buddyStage {
+    inset: auto;
+    top: 64px;
+    right: 28px;
+    width: min(360px, 86vw);
+    height: 220px;
+    padding: 10px 14px;
+    border-radius: 26px;
+    background: rgba(6, 10, 20, 0.86);
+    backdrop-filter: blur(18px);
+    border: 1.5px solid var(--panel-border);
+    box-shadow: 0 18px 50px rgba(0, 0, 0, 0.65), 0 0 28px rgba(56, 189, 248, 0.22);
+    cursor: grab;
+  }
+  body.overlay-mode #buddyStage:active { cursor: grabbing; }
+  body.overlay-mode .hide-in-overlay { display: none !important; }
+  body.overlay-mode #faceWrap { flex: 1; min-height: 110px; }
+  body.overlay-mode #clockBig { font-size: 18px; }
+  body.overlay-mode #dateText { display: none; }
+  body.overlay-mode .top-bar { margin-bottom: 0; }
+  body.overlay-mode #statusText { font-size: 11px; max-width: 190px; }
+  body.overlay-mode .bottom-dock { gap: 6px; padding: 6px 8px; }
+  body.overlay-mode .btn-chip { padding: 5px 9px; font-size: 11px; }
+
+  /* Drag badge only in overlay mode */
+  #dragHint {
+    display: none;
+    position: absolute;
+    top: -11px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: var(--accent);
+    color: #03131f;
+    font-size: 10px;
+    font-weight: 700;
+    padding: 2px 10px;
+    border-radius: 999px;
+    letter-spacing: 0.2px;
+    white-space: nowrap;
+  }
+  body.overlay-mode #dragHint { display: block; }
+
+  /* Top Bar */
+  .top-bar {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    z-index: 3;
+  }
+  .clock-box {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  #clockBig {
+    font-size: clamp(26px, 4.4vw, 46px);
+    font-weight: 700;
+    letter-spacing: 1px;
+    line-height: 1;
+    color: #f8fafc;
+    text-shadow: 0 0 18px rgba(56, 189, 248, 0.35);
+    font-variant-numeric: tabular-nums;
+  }
+  #dateText {
+    font-size: clamp(11px, 1.5vw, 14px);
+    color: var(--muted);
+  }
+  .top-right {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+  .pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 11px;
+    border-radius: 999px;
+    background: var(--panel);
+    border: 1px solid rgba(255,255,255,0.1);
+    font-size: 12px;
+    color: #e2e8f0;
+    backdrop-filter: blur(10px);
+  }
+  .dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--ok);
+    box-shadow: 0 0 10px var(--ok);
+  }
+  .dot.listen { background: var(--accent); box-shadow: 0 0 12px var(--accent); animation: pulse 1s infinite; }
+  .dot.think { background: var(--warn); box-shadow: 0 0 12px var(--warn); animation: pulse 0.8s infinite; }
+  .dot.sleep { background: #64748b; box-shadow: none; }
+
+  @keyframes pulse {
+    0%, 100% { transform: scale(1); opacity: 1; }
+    50% { transform: scale(1.4); opacity: 0.65; }
+  }
+
+  /* Mini Mirrored Camera Tracking Preview */
+  #camPreviewWrap {
+    position: absolute;
+    top: 66px;
+    left: 22px;
+    width: 92px;
+    height: 68px;
+    border-radius: 14px;
+    overflow: hidden;
+    border: 1.5px solid var(--panel-border);
+    background: #020612;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
+    display: none;
+    z-index: 4;
+  }
+  #camPreviewWrap.active { display: block; }
+  body.overlay-mode #camPreviewWrap {
+    width: 62px;
+    height: 46px;
+    top: 38px;
+    left: 10px;
+    border-radius: 10px;
+  }
+  #camVideo {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    transform: scaleX(-1);
+    opacity: 0.9;
+  }
+  #camBadgeDot {
+    position: absolute;
+    top: 5px;
+    right: 5px;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--ok);
+    box-shadow: 0 0 10px var(--ok);
+    animation: pulse 1.2s infinite;
+  }
+  #camTrackMarker {
+    position: absolute;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    border: 2px solid var(--accent);
+    box-shadow: 0 0 8px var(--accent);
+    transform: translate(-50%, -50%);
+    top: 50%;
+    left: 50%;
+    pointer-events: none;
+  }
+
+  /* Center Face Stage */
+  #faceWrap {
+    position: relative;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-height: 180px;
+    width: 100%;
+  }
+
+  #faceCanvas {
+    width: 100%;
+    height: 100%;
+    max-width: 680px;
+    max-height: 420px;
+    display: block;
+    cursor: pointer;
+    touch-action: none;
+  }
+
+  #statusText {
+    position: absolute;
+    bottom: 6px;
+    left: 50%;
+    transform: translateX(-50%);
+    font-size: clamp(12px, 1.5vw, 15px);
+    color: #cbd5e1;
+    background: rgba(5, 8, 17, 0.72);
+    border: 1px solid rgba(56, 189, 248, 0.2);
+    padding: 5px 14px;
+    border-radius: 999px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 90%;
+    backdrop-filter: blur(8px);
+    pointer-events: none;
+  }
+
+  /* Bottom Control Dock */
+  .bottom-area {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+    z-index: 3;
+  }
+
+  .emotion-strip {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+  .emo-btn {
+    border: 1px solid rgba(255,255,255,0.12);
+    background: rgba(15, 23, 42, 0.7);
+    color: #cbd5e1;
+    padding: 5px 11px;
+    border-radius: 999px;
+    font-size: 12px;
+    cursor: pointer;
+    transition: all 0.2s ease;
+  }
+  .emo-btn:hover { border-color: var(--accent); color: #fff; }
+  .emo-btn.active {
+    background: rgba(56, 189, 248, 0.2);
+    border-color: var(--accent);
+    color: #e0f2fe;
+    box-shadow: 0 0 12px rgba(56, 189, 248, 0.28);
+  }
+
+  .bottom-dock {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    padding: 8px 12px;
+    border-radius: 999px;
+    background: var(--panel);
+    border: 1px solid rgba(255,255,255,0.1);
+    backdrop-filter: blur(14px);
+  }
+
+  .btn-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    border: 1px solid rgba(255,255,255,0.12);
+    background: rgba(30, 41, 59, 0.75);
+    color: #f1f5f9;
+    padding: 7px 13px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: transform 0.15s ease, background 0.2s ease, border-color 0.2s ease;
+  }
+  .btn-chip:hover { border-color: var(--accent); background: rgba(56, 189, 248, 0.18); }
+  .btn-chip:active { transform: scale(0.95); }
+  .btn-chip.primary {
+    background: linear-gradient(135deg, #0284c7, #38bdf8);
+    color: #03131f;
+    border-color: transparent;
+    font-weight: 700;
+  }
+  .btn-chip.active-toggle {
+    background: rgba(52, 211, 153, 0.2);
+    border-color: var(--ok);
+    color: #d1fae5;
+  }
+
+  /* Modal for Android Overlay Code */
+  #modalOverlay {
+    position: fixed;
+    inset: 0;
+    z-index: 50;
+    background: rgba(2, 6, 14, 0.78);
+    backdrop-filter: blur(8px);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+  }
+  #modalOverlay.open { display: flex; }
+  .modal-card {
+    width: min(700px, 96vw);
+    max-height: 88vh;
+    background: #0b1220;
+    border: 1px solid rgba(56, 189, 248, 0.3);
+    border-radius: 20px;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    box-shadow: 0 24px 60px rgba(0,0,0,0.7);
+  }
+  .modal-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 14px 18px;
+    border-bottom: 1px solid rgba(255,255,255,0.08);
+  }
+  .modal-head h2 { font-size: 16px; font-weight: 700; color: #f8fafc; }
+  .close-btn {
+    border: none;
+    background: rgba(255,255,255,0.08);
+    color: #e2e8f0;
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    cursor: pointer;
+    font-size: 16px;
+  }
+  .modal-body {
+    padding: 16px 18px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    font-size: 13px;
+    line-height: 1.55;
+    color: #cbd5e1;
+  }
+  .tabs {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .tab-btn {
+    padding: 6px 12px;
+    border-radius: 10px;
+    border: 1px solid rgba(255,255,255,0.12);
+    background: rgba(255,255,255,0.04);
+    color: #cbd5e1;
+    cursor: pointer;
+    font-size: 12px;
+  }
+  .tab-btn.active {
+    background: rgba(56, 189, 248, 0.2);
+    border-color: var(--accent);
+    color: #fff;
+  }
+  .code-box {
+    position: relative;
+    background: #050811;
+    border: 1px solid rgba(255,255,255,0.1);
+    border-radius: 12px;
+    padding: 12px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 11.5px;
+    line-height: 1.45;
+    color: #a5f3fc;
+    overflow-x: auto;
+    white-space: pre;
+    max-height: 260px;
+  }
+  .color-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  .swatch {
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    border: 2px solid transparent;
+    cursor: pointer;
+  }
+  .swatch.active { border-color: #fff; transform: scale(1.12); }
+
+  /* Gemini Live Settings form */
+  .field { display: flex; flex-direction: column; gap: 4px; }
+  .field label { font-size: 11.5px; color: #cbd5e1; font-weight: 600; }
+  .field input, .field select, .field textarea {
+    width: 100%;
+    background: #050811;
+    border: 1px solid rgba(56, 189, 248, 0.25);
+    color: #f1f5f9;
+    border-radius: 10px;
+    padding: 8px 10px;
+    font-size: 12.5px;
+    font-family: inherit;
+    outline: none;
+  }
+  .field input:focus, .field select:focus, .field textarea:focus {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.2);
+  }
+  .field-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  @media (max-width: 520px) { .field-row { grid-template-columns: 1fr; } }
+  .live-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 11.5px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: rgba(56, 189, 248, 0.14);
+    border: 1px solid rgba(56, 189, 248, 0.3);
+    color: #bae6fd;
+  }
+
+  /* Toast */
+  #toast {
+    position: fixed;
+    top: 16px;
+    left: 50%;
+    transform: translateX(-50%) translateY(-80px);
+    background: rgba(15, 23, 42, 0.95);
+    border: 1px solid var(--accent);
+    color: #e0f2fe;
+    padding: 8px 16px;
+    border-radius: 999px;
+    font-size: 12px;
+    z-index: 80;
+    transition: transform 0.25s ease;
+    pointer-events: none;
+  }
+  #toast.show { transform: translateX(-50%) translateY(0); }
+
+  /* Compact height (landscape phones) */
+  @media (max-height: 460px) {
+    #buddyStage { padding: 10px 16px; }
+    .emotion-strip { gap: 4px; }
+    .emo-btn { padding: 4px 8px; font-size: 11px; }
+    .bottom-dock { padding: 6px 10px; }
+  }
+</style>
+</head>
+<body>
+
+<div id="backdrop"></div>
+
+<!-- Simulated Android Home Screen behind Floating Overlay -->
+<div id="androidSim" aria-hidden="true">
+  <div class="sim-status">
+    <span>9:41 • 4G • Wi-Fi</span>
+    <span>অন্যান্য অ্যাপের ওপরে ভাসমান ওভারলে প্রিভিউ</span>
+  </div>
+  <div class="sim-grid">
+    <div class="sim-app"><div class="sim-icon">📞</div><span>ফোন</span></div>
+    <div class="sim-app"><div class="sim-icon">💬</div><span>মেসেজ</span></div>
+    <div class="sim-app"><div class="sim-icon">🌐</div><span>ক্রোম</span></div>
+    <div class="sim-app"><div class="sim-icon">▶️</div><span>ইউটিউব</span></div>
+    <div class="sim-app"><div class="sim-icon">📷</div><span>ক্যামেরা</span></div>
+    <div class="sim-app"><div class="sim-icon">📝</div><span>নোটস</span></div>
+  </div>
+  <div class="sim-note">উপরে ভাসমান বক্সটি আঙুল বা মাউস দিয়ে ড্র্যাগ করে স্ক্রিনের যেকোনো কোণায় সরিয়ে দেখুন</div>
+</div>
+
+<!-- Main Animated Face Buddy Interface -->
+<div id="buddyStage">
+  <div id="dragHint">⇅ ভাসমান ওভারলে — ড্র্যাগ করুন</div>
+
+  <div class="top-bar">
+    <div class="clock-box">
+      <div id="clockBig">00:00</div>
+      <div id="dateText">লোড হচ্ছে...</div>
+    </div>
+    <div class="top-right">
+      <div class="pill" id="statusPill">
+        <span class="dot" id="statusDot"></span>
+        <span id="pillLabel">প্রস্তুত</span>
+      </div>
+      <div class="pill hide-in-overlay" id="batteryPill">🔋 <span>--%</span></div>
+    </div>
+  </div>
+
+  <div id="camPreviewWrap" aria-label="ক্যামেরা ট্র্যাকিং প্রিভিউ">
+    <video id="camVideo" autoplay playsinline muted></video>
+    <div id="camBadgeDot"></div>
+    <div id="camTrackMarker"></div>
+  </div>
+  <canvas id="motionCanvas" width="48" height="36" style="display:none;"></canvas>
+
+  <div id="faceWrap">
+    <canvas id="faceCanvas" title="ক্লিক বা ট্যাপ করলে প্রতিক্রিয়া দেখাবে"></canvas>
+    <div id="statusText">হ্যালো! আমি প্রস্তুত — নিচের যেকোনো মুড বা মাইকে ট্যাপ করো।</div>
+  </div>
+
+  <div class="bottom-area">
+    <div class="emotion-strip hide-in-overlay" id="emotionStrip"></div>
+
+    <div class="bottom-dock">
+      <button class="btn-chip primary" id="micBtn" type="button">🎤 কথা বলো</button>
+      <button class="btn-chip" id="camBtn" type="button">📷 ক্যামেরা ট্র্যাক</button>
+      <button class="btn-chip" id="overlayToggleBtn" type="button">🪟 ওভারলে মোড</button>
+      <button class="btn-chip hide-in-overlay" id="wakeBtn" type="button">💡 স্ক্রিন অন</button>
+      <button class="btn-chip hide-in-overlay" id="fullscreenBtn" type="button">⛶ ফুলস্ক্রিন</button>
+      <button class="btn-chip hide-in-overlay" id="guideBtn" type="button">⚙️ অ্যান্ড্রয়েড কোড</button>
+    </div>
+  </div>
+</div>
+
+<!-- Android Floating Overlay Code & Theme Modal -->
+<div id="modalOverlay" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+  <div class="modal-card">
+    <div class="modal-head">
+      <h2 id="modalTitle">Gemini Live ভয়েস, থিম ও অ্যান্ড্রয়েড ওভারলে কোড</h2>
+      <button class="close-btn" id="closeModalBtn" type="button" aria-label="বন্ধ করুন">×</button>
+    </div>
+    <div class="modal-body">
+      <div style="background: rgba(15, 23, 42, 0.6); border: 1px solid rgba(56,189,248,0.22); border-radius: 14px; padding: 12px; display: flex; flex-direction: column; gap: 10px;">
+        <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px;">
+          <strong>🎙️ Gemini Live ভয়েস সেটিংস (আপনার অ্যাপ থেকে যুক্ত)</strong>
+          <span class="live-badge" id="wsStateBadge">বিচ্ছিন্ন</span>
+        </div>
+        <div class="field">
+          <label for="apiKeyInput">Gemini API Key (শুধু আপনার ডিভাইসে সেভ থাকবে)</label>
+          <div style="display:flex; gap:6px;">
+            <input id="apiKeyInput" type="password" placeholder="AIzaSy..." autocomplete="off">
+            <button class="btn-chip" id="toggleKeyBtn" type="button" style="white-space:nowrap;">দেখো</button>
+          </div>
+        </div>
+        <div class="field-row">
+          <div class="field">
+            <label for="modelSelect">মডেল</label>
+            <select id="modelSelect">
+              <option value="models/gemini-2.5-flash-native-audio-preview-12-2025">gemini-2.5-flash-native-audio-preview-12-2025</option>
+              <option value="models/gemini-2.0-flash-live-001">gemini-2.0-flash-live-001</option>
+              <option value="models/gemini-2.5-flash-preview-native-audio-dialog">gemini-2.5-flash-preview-native-audio-dialog</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="voiceSelect">কণ্ঠস্বর (Voice)</label>
+            <select id="voiceSelect">
+              <option value="Aoede">Aoede (মিষ্টি/নারী)</option>
+              <option value="Kore">Kore (স্পষ্ট/নারী)</option>
+              <option value="Puck">Puck (প্রাণবন্ত/পুরুষ)</option>
+              <option value="Charon">Charon (গভীর/পুরুষ)</option>
+              <option value="Fenrir">Fenrir (দৃঢ়/পুরুষ)</option>
+            </select>
+          </div>
+        </div>
+        <div class="field">
+          <label for="systemPromptInput">ব্যক্তিত্ব / নির্দেশনা (System Instruction)</label>
+          <textarea id="systemPromptInput" rows="2">তুমি আমার কিউট ডেস্ক এআই বাডি। সবসময় সহজ, সংক্ষিপ্ত ও আন্তরিক বাংলায় উত্তর দেবে।</textarea>
+        </div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center; justify-content:space-between;">
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button class="btn-chip primary" id="saveLiveBtn" type="button">💾 সেভ ও কানেক্ট</button>
+            <button class="btn-chip" id="disconnectLiveBtn" type="button">বিচ্ছিন্ন করো</button>
+          </div>
+          <span style="font-size:11px; color:#94a3b8;">16kHz PCM ইন • 24kHz PCM আউট • RMS VAD</span>
+        </div>
+        <div class="field" style="margin-top:2px;">
+          <label for="textPromptInput">টেক্সট পাঠিয়ে পরীক্ষা করো (কানেক্টেড থাকলে)</label>
+          <div style="display:flex; gap:6px;">
+            <input id="textPromptInput" type="text" placeholder="যেমন: হ্যালো বাডি, কেমন আছো?">
+            <button class="btn-chip" id="sendTextBtn" type="button" style="white-space:nowrap;">পাঠাও</button>
+          </div>
+        </div>
+      </div>
+
+      <div>
+        <strong>চোখের রঙ (নিওন থিম):</strong>
+        <div class="color-row" id="swatchRow" style="margin-top:8px;"></div>
+      </div>
+
+      <div>
+        <div class="tabs" id="codeTabs">
+          <button class="tab-btn active" data-tab="manifest" type="button">AndroidManifest.xml</button>
+          <button class="tab-btn" data-tab="service" type="button">OverlayService.kt</button>
+          <button class="tab-btn" data-tab="steps" type="button">সেটআপ গাইড</button>
+        </div>
+        <div class="code-box" id="codeDisplay" style="margin-top:8px;"></div>
+        <div style="display:flex; justify-content:flex-end; margin-top:8px; gap:8px;">
+          <button class="btn-chip" id="copyCodeBtn" type="button">📋 কোড কপি করো</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+(() => {
+  'use strict';
+
+  const THEMES = [
+    { name: 'সায়ান', main: '#38bdf8', glow: 'rgba(56, 189, 248, 0.55)', soft: 'rgba(56, 189, 248, 0.16)' },
+    { name: 'এমেরাল্ড', main: '#34d399', glow: 'rgba(52, 211, 153, 0.55)', soft: 'rgba(52, 211, 153, 0.15)' },
+    { name: 'ভায়োলেট', main: '#a78bfa', glow: 'rgba(167, 139, 250, 0.55)', soft: 'rgba(167, 139, 250, 0.16)' },
+    { name: 'অ্যাম্বার', main: '#fbbf24', glow: 'rgba(251, 191, 36, 0.5)', soft: 'rgba(251, 191, 36, 0.15)' },
+    { name: 'রোজ', main: '#fb7185', glow: 'rgba(251, 113, 133, 0.55)', soft: 'rgba(251, 113, 133, 0.15)' }
+  ];
+
+  const EMOTIONS = [
+    { id: 'normal', label: '😊 সাধারণ', pill: 'প্রস্তুত', dot: '', msg: 'হ্যালো! আমি প্রস্তুত — যা খুশি বলো।' },
+    { id: 'happy', label: '😄 খুশি', pill: 'আনন্দিত', dot: '', msg: 'দারুণ! তোমার সাথে কাজ করতে ভালো লাগছে।' },
+    { id: 'listening', label: '👂 শুনছি', pill: 'শুনছি...', dot: 'listen', msg: 'আমি মনোযোগ দিয়ে শুনছি, বলো...' },
+    { id: 'thinking', label: '🤔 ভাবছি', pill: 'ভাবছি...', dot: 'think', msg: 'একটু ভাবছি, সেরা উত্তর খুঁজছি...' },
+    { id: 'speaking', label: '🗣️ বলছি', pill: 'বলছি', dot: 'listen', msg: 'আবহাওয়া আর সময় সব প্রস্তুত—আর কিছু লাগবে?' },
+    { id: 'surprised', label: '😲 অবাক', pill: 'অবাক!', dot: 'think', msg: 'বাহ! এটা সত্যিই চমৎকার ছিল!' },
+    { id: 'wink', label: '😉 দুষ্টুমি', pill: 'স্মার্ট', dot: '', msg: 'সব সময় তোমার ডেস্কের ওপরেই নজর রাখছি!' },
+    { id: 'sleepy', label: '😴 ঘুমন্ত', pill: 'বিরতি', dot: 'sleep', msg: 'হালকা বিশ্রামে আছি... ডাকলেই জেগে উঠব।' }
+  ];
+
+  const CODE_SNIPPETS = {
+    manifest: `<!-- AndroidManifest.xml এ এই পারমিশনগুলো যোগ করো -->
+<uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+<uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+<uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+<uses-permission android:name="android.permission.RECORD_AUDIO" />
+<uses-permission android:name="android.permission.CAMERA" />
+<uses-permission android:name="android.permission.INTERNET" />
+
+<application ...>
+    <service
+        android:name=".OverlayService"
+        android:enabled="true"
+        android:exported="false"
+        android:foregroundServiceType="specialUse" />
+</application>`,
+    service: `// OverlayService.kt — এই HTML ইন্টারফেসটি সব অ্যাপের ওপরে ভাসাবে
+class OverlayService : Service() {
+    private lateinit var windowManager: WindowManager
+    private lateinit var overlayView: WebView
+
+    override fun onCreate() {
+        super.onCreate()
+        windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
+
+        overlayView = WebView(this).apply {
+            setBackgroundColor(Color.TRANSPARENT)
+            settings.javaScriptEnabled = true
+            settings.domStorageEnabled = true
+            loadUrl("file:///android_asset/desk_buddy_overlay.html")
+        }
+
+        val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+        else WindowManager.LayoutParams.TYPE_PHONE
+
+        val params = WindowManager.LayoutParams(
+            780, 460, type,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+            WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
+            WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.TOP or Gravity.END
+            x = 24; y = 48
+        }
+
+        windowManager.addView(overlayView, params)
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        if (::overlayView.isInitialized) windowManager.removeView(overlayView)
+    }
+    override fun onBind(intent: Intent?) = null
+}`,
+    steps: `১) ফোনে এই HTML ফাইলটি সেভ করে Chrome দিয়ে ওপেন করো → Add to Home Screen দাও (ল্যান্ডস্কেপ স্ট্যান্ড মোডে এখনই চলবে)।
+২) সত্যিকারের "সব অ্যাপের ওপরে ভাসমান ওভারলে" (SYSTEM_ALERT_WINDOW) বানাতে:
+   • Android প্রোজেক্টের assets/ ফোল্ডারে এই ফাইলটি রাখো।
+   • AndroidManifest.xml ও OverlayService.kt ট্যাবের কোড যুক্ত করো।
+   • অ্যাপ চালানোর সময় Settings.canDrawOverlays(this) চেক করে "Display over other apps" অনুমতি অন করে দাও।
+৩) GitHub Actions দিয়ে APK বিল্ড করলে Android Studio ছাড়াই সরাসরি ফোনে ইনস্টল করা যাবে।`
+  };
+
+  // Safe localStorage helpers
+  function loadPref(key, fallback) {
+    try { const v = localStorage.getItem(key); return v ? JSON.parse(v) : fallback; }
+    catch { return fallback; }
+  }
+  function savePref(key, val) {
+    try { localStorage.setItem(key, JSON.stringify(val)); } catch {}
+  }
+
+  // State
+  let themeIdx = loadPref('buddy_theme_idx', 0);
+  if (!THEMES[themeIdx]) themeIdx = 0;
+  let currentEmotion = 'normal';
+  let activeTab = 'manifest';
+  let isOverlayMode = false;
+  let wakeLock = null;
+  let listening = false;
+  let recognition = null;
+  let speakingTimer = null;
+  let camStream = null;
+  let camActive = false;
+  let prevFrame = null;
+  let lastMotionAt = 0;
+  let voiceAmp = 0; // Live RMS amplitude driving cute mouth lip-sync
+
+  // Eye physics
+  let targetLookX = 0, targetLookY = 0;
+  let lookX = 0, lookY = 0;
+  let blinkState = 0; // 0 open, 1 closed
+  let nextBlinkAt = performance.now() + 2600;
+  let nextSaccadeAt = performance.now() + 2200;
+  let startTime = performance.now();
+
+  // DOM refs
+  const canvas = document.getElementById('faceCanvas');
+  const ctx = canvas.getContext('2d');
+  const clockBig = document.getElementById('clockBig');
+  const dateText = document.getElementById('dateText');
+  const statusDot = document.getElementById('statusDot');
+  const pillLabel = document.getElementById('pillLabel');
+  const statusText = document.getElementById('statusText');
+  const batteryPill = document.getElementById('batteryPill');
+  const emotionStrip = document.getElementById('emotionStrip');
+  const micBtn = document.getElementById('micBtn');
+  const camBtn = document.getElementById('camBtn');
+  const camPreviewWrap = document.getElementById('camPreviewWrap');
+  const camVideo = document.getElementById('camVideo');
+  const camTrackMarker = document.getElementById('camTrackMarker');
+  const motionCanvas = document.getElementById('motionCanvas');
+  const motionCtx = motionCanvas.getContext('2d', { willReadFrequently: true });
+  const wsStateBadge = document.getElementById('wsStateBadge');
+  const apiKeyInput = document.getElementById('apiKeyInput');
+  const toggleKeyBtn = document.getElementById('toggleKeyBtn');
+  const modelSelect = document.getElementById('modelSelect');
+  const voiceSelect = document.getElementById('voiceSelect');
+  const systemPromptInput = document.getElementById('systemPromptInput');
+  const saveLiveBtn = document.getElementById('saveLiveBtn');
+  const disconnectLiveBtn = document.getElementById('disconnectLiveBtn');
+  const textPromptInput = document.getElementById('textPromptInput');
+  const sendTextBtn = document.getElementById('sendTextBtn');
+  const overlayToggleBtn = document.getElementById('overlayToggleBtn');
+  const wakeBtn = document.getElementById('wakeBtn');
+  const fullscreenBtn = document.getElementById('fullscreenBtn');
+  const guideBtn = document.getElementById('guideBtn');
+  const modalOverlay = document.getElementById('modalOverlay');
+  const closeModalBtn = document.getElementById('closeModalBtn');
+  const swatchRow = document.getElementById('swatchRow');
+  const codeTabs = document.getElementById('codeTabs');
+  const codeDisplay = document.getElementById('codeDisplay');
+  const copyCodeBtn = document.getElementById('copyCodeBtn');
+  const buddyStage = document.getElementById('buddyStage');
+  const toastEl = document.getElementById('toast');
+
+  function showToast(msg) {
+    toastEl.textContent = msg;
+    toastEl.classList.add('show');
+    clearTimeout(showToast._t);
+    showToast._t = setTimeout(() => toastEl.classList.remove('show'), 2200);
+  }
+
+  function applyTheme(idx) {
+    themeIdx = idx;
+    const t = THEMES[idx];
+    document.documentElement.style.setProperty('--accent', t.main);
+    document.documentElement.style.setProperty('--accent-glow', t.glow);
+    document.documentElement.style.setProperty('--panel-border', t.main + '44');
+    document.getElementById('backdrop').style.background =
+      `radial-gradient(60% 55% at 50% 48%, ${t.soft}, transparent 70%),
+       radial-gradient(40% 40% at 15% 85%, rgba(129, 140, 248, 0.10), transparent 65%),
+       radial-gradient(35% 35% at 88% 20%, rgba(52, 211, 153, 0.06), transparent 65%),
+       #050811`;
+    savePref('buddy_theme_idx', idx);
+    document.querySelectorAll('.swatch').forEach((el, i) => el.classList.toggle('active', i === idx));
+  }
+
+  function setEmotion(id, customMsg) {
+    const info = EMOTIONS.find(e => e.id === id) || EMOTIONS[0];
+    currentEmotion = info.id;
+    pillLabel.textContent = info.pill;
+    statusDot.className = 'dot' + (info.dot ? ' ' + info.dot : '');
+    statusText.textContent = customMsg || info.msg;
+    document.querySelectorAll('.emo-btn').forEach(b => b.classList.toggle('active', b.dataset.emo === info.id));
+  }
+
+  // Build emotion buttons
+  EMOTIONS.forEach(e => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'emo-btn' + (e.id === currentEmotion ? ' active' : '');
+    btn.dataset.emo = e.id;
+    btn.textContent = e.label;
+    btn.addEventListener('click', () => {
+      clearTimeout(speakingTimer);
+      setEmotion(e.id);
+    });
+    emotionStrip.appendChild(btn);
+  });
+
+  // Build theme swatches
+  THEMES.forEach((t, i) => {
+    const sw = document.createElement('button');
+    sw.type = 'button';
+    sw.className = 'swatch' + (i === themeIdx ? ' active' : '');
+    sw.style.background = t.main;
+    sw.style.boxShadow = `0 0 12px ${t.glow}`;
+    sw.title = t.name;
+    sw.addEventListener('click', () => applyTheme(i));
+    swatchRow.appendChild(sw);
+  });
+
+  // Clock & Bengali date
+  function updateClock() {
+    const now = new Date();
+    const h = String(now.getHours()).padStart(2, '0');
+    const m = String(now.getMinutes()).padStart(2, '0');
+    clockBig.textContent = `${h}:${m}`;
+    try {
+      dateText.textContent = now.toLocaleDateString('bn-BD', {
+        weekday: 'long', day: 'numeric', month: 'long'
+      });
+    } catch {
+      dateText.textContent = now.toDateString();
+    }
+  }
+  updateClock();
+  setInterval(updateClock, 1000);
+
+  // Battery status (if supported by browser)
+  if ('getBattery' in navigator) {
+    navigator.getBattery().then(bat => {
+      const renderBat = () => {
+        const pct = Math.round(bat.level * 100);
+        batteryPill.innerHTML = `${bat.charging ? '⚡' : '🔋'} <span>${pct}%</span>`;
+      };
+      renderBat();
+      bat.addEventListener('levelchange', renderBat);
+      bat.addEventListener('chargingchange', renderBat);
+    }).catch(() => {});
+  } else {
+    batteryPill.innerHTML = '🟢 <span>ডেস্ক মোড</span>';
+  }
+
+  // Wake Lock toggle
+  wakeBtn.addEventListener('click', async () => {
+    if (!('wakeLock' in navigator)) {
+      showToast('এই ব্রাউজারে Wake Lock সাপোর্ট নেই (অ্যান্ড্রয়েড অ্যাপে FLAG_KEEP_SCREEN_ON কাজ করবে)');
+      return;
+    }
+    try {
+      if (wakeLock) {
+        await wakeLock.release();
+        wakeLock = null;
+        wakeBtn.classList.remove('active-toggle');
+        wakeBtn.textContent = '💡 স্ক্রিন অন';
+        showToast('স্ক্রিন অটো-অফ চালু হয়েছে');
+      } else {
+        wakeLock = await navigator.wakeLock.request('screen');
+        wakeBtn.classList.add('active-toggle');
+        wakeBtn.textContent = '✅ স্ক্রিন অন';
+        showToast('স্ক্রিন এখন সবসময় জ্বলে থাকবে');
+        wakeLock.addEventListener('release', () => {
+          wakeLock = null;
+          wakeBtn.classList.remove('active-toggle');
+          wakeBtn.textContent = '💡 স্ক্রিন অন';
+        });
+      }
+    } catch {
+      showToast('স্ক্রিন অন রাখতে পারা যায়নি');
+    }
+  });
+
+  // Fullscreen toggle
+  fullscreenBtn.addEventListener('click', () => {
+    if (!document.fullscreenElement) {
+      document.documentElement.requestFullscreen?.().catch(() => showToast('ফুলস্ক্রিন অনুমতি পাওয়া যায়নি'));
+    } else {
+      document.exitFullscreen?.();
+    }
+  });
+
+  // Floating Overlay Mode toggle + drag
+  overlayToggleBtn.addEventListener('click', () => {
+    isOverlayMode = !isOverlayMode;
+    document.body.classList.toggle('overlay-mode', isOverlayMode);
+    overlayToggleBtn.textContent = isOverlayMode ? '🗖 বড় করো' : '🪟 ওভারলে মোড';
+    overlayToggleBtn.classList.toggle('active-toggle', isOverlayMode);
+    if (isOverlayMode) {
+      buddyStage.style.left = '';
+      buddyStage.style.top = '64px';
+      buddyStage.style.right = '24px';
+      showToast('ওভারলে প্রিভিউ চালু — ড্র্যাগ করে সরাও');
+    } else {
+      buddyStage.style.left = '';
+      buddyStage.style.top = '';
+      buddyStage.style.right = '';
+    }
+    resizeCanvas();
+  });
+
+  let drag = null;
+  buddyStage.addEventListener('pointerdown', (ev) => {
+    if (!isOverlayMode) return;
+    if (ev.target.closest('button')) return;
+    const rect = buddyStage.getBoundingClientRect();
+    drag = { ox: ev.clientX - rect.left, oy: ev.clientY - rect.top };
+    buddyStage.setPointerCapture?.(ev.pointerId);
+  });
+  buddyStage.addEventListener('pointermove', (ev) => {
+    if (!drag || !isOverlayMode) return;
+    const x = Math.max(8, Math.min(window.innerWidth - buddyStage.offsetWidth - 8, ev.clientX - drag.ox));
+    const y = Math.max(8, Math.min(window.innerHeight - buddyStage.offsetHeight - 8, ev.clientY - drag.oy));
+    buddyStage.style.right = 'auto';
+    buddyStage.style.left = `${x}px`;
+    buddyStage.style.top = `${y}px`;
+  });
+  buddyStage.addEventListener('pointerup', () => { drag = null; });
+  buddyStage.addEventListener('pointercancel', () => { drag = null; });
+
+  // ============================================================
+  // Gemini Live Voice Engine (ported 1:1 from MYRA Kotlin files)
+  // AudioRecorder (16kHz PCM16 + AEC/NS/AGC) + VAD (RMS 0.015, 3/25)
+  // + VoiceStateManager + GeminiWebSocketClient + ConnectionManager
+  // + AudioPlayer (24kHz mono PCM16 streaming queue)
+  // ============================================================
+  const GEMINI_WS_BASE = 'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent';
+  const SAMPLE_RATE_IN = 16000;
+  const SAMPLE_RATE_OUT = 24000;
+  const MAX_RECONNECT = 5;
+
+  // Load saved Gemini Live preferences
+  apiKeyInput.value = loadPref('buddy_gemini_key', '');
+  modelSelect.value = loadPref('buddy_gemini_model', 'models/gemini-2.5-flash-native-audio-preview-12-2025');
+  voiceSelect.value = loadPref('buddy_gemini_voice', 'Aoede');
+  systemPromptInput.value = loadPref('buddy_gemini_prompt', systemPromptInput.value);
+
+  function saveLivePrefs() {
+    savePref('buddy_gemini_key', apiKeyInput.value.trim());
+    savePref('buddy_gemini_model', modelSelect.value);
+    savePref('buddy_gemini_voice', voiceSelect.value);
+    savePref('buddy_gemini_prompt', systemPromptInput.value.trim());
+  }
+
+  toggleKeyBtn.addEventListener('click', () => {
+    const show = apiKeyInput.type === 'password';
+    apiKeyInput.type = show ? 'text' : 'password';
+    toggleKeyBtn.textContent = show ? 'লুকাও' : 'দেখো';
+  });
+
+  // VoiceStateManager equivalent
+  let voiceState = 'IDLE'; // IDLE | LISTENING | THINKING | SPEAKING
+  function isAiSpeaking() { return voiceState === 'SPEAKING'; }
+
+  // WebSocket & Reconnect State (ConnectionManager)
+  let ws = null;
+  let isSetupComplete = false;
+  let userInitiatedDisconnect = false;
+  let reconnectAttempts = 0;
+  let reconnectTimer = null;
+
+  // Audio IO
+  let audioCtx = null;
+  let micStream = null;
+  let micSource = null;
+  let micProcessor = null;
+  let nextPlayTime = 0;
+  let activeSources = 0;
+  let liveTextBuf = '';
+
+  // RMS VoiceActivityDetector (matches VoiceActivityDetector.kt)
+  const VAD_THRESHOLD = 0.015;
+  const VAD_SPEECH_FRAMES = 3;
+  const VAD_SILENCE_FRAMES = 25;
+  let vadSpeechCount = 0;
+  let vadSilenceCount = 0;
+  let vadActive = false;
+
+  function setWsBadge(text, ok) {
+    wsStateBadge.textContent = text;
+    wsStateBadge.style.borderColor = ok ? 'rgba(52,211,153,0.55)' : 'rgba(56,189,248,0.3)';
+    wsStateBadge.style.color = ok ? '#a7f3d0' : '#bae6fd';
+  }
+
+  function ensureAudioCtx() {
+    if (!audioCtx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      audioCtx = new AC();
+    }
+    if (audioCtx.state === 'suspended') {
+      audioCtx.resume().catch(() => {});
+    }
+    return audioCtx;
+  }
+
+  // Base64 helpers
+  function arrayBufferToBase64(buf) {
+    const bytes = new Uint8Array(buf);
+    let bin = '';
+    const step = 0x8000;
+    for (let i = 0; i < bytes.length; i += step) {
+      bin += String.fromCharCode.apply(null, bytes.subarray(i, i + step));
+    }
+    return btoa(bin);
+  }
+  function base64ToInt16Array(b64) {
+    const bin = atob(b64);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return new Int16Array(bytes.buffer);
+  }
+
+  // Downsample Float32 audio from AudioContext rate to 16kHz Int16 PCM
+  function downsampleTo16kPCM(float32, inRate) {
+    const ratio = inRate / SAMPLE_RATE_IN;
+    const outLen = Math.max(1, Math.floor(float32.length / ratio));
+    const pcm = new Int16Array(outLen);
+    for (let i = 0; i < outLen; i++) {
+      const idx = Math.min(float32.length - 1, Math.floor(i * ratio));
+      const s = Math.max(-1, Math.min(1, float32[idx]));
+      pcm[i] = s < 0 ? s * 0x8000 : s * 0x7FFF;
+    }
+    return pcm;
+  }
+
+  function calcRmsInt16(pcm) {
+    let sum = 0;
+    for (let i = 0; i < pcm.length; i++) {
+      const v = pcm[i] / 32768;
+      sum += v * v;
+    }
+    return Math.sqrt(sum / (pcm.length || 1));
+  }
+
+  // AudioPlayer equivalent (24kHz mono PCM16 streaming queue)
+  function playPcm24k(b64Data) {
+    const ctxAudio = ensureAudioCtx();
+    const int16 = base64ToInt16Array(b64Data);
+    if (!int16.length) return;
+
+    const float32 = new Float32Array(int16.length);
+    let peak = 0;
+    for (let i = 0; i < int16.length; i++) {
+      const v = int16[i] / 32768;
+      float32[i] = v;
+      const av = Math.abs(v);
+      if (av > peak) peak = av;
+    }
+    voiceAmp = Math.max(voiceAmp, Math.min(1, peak * 1.4));
+
+    const buf = ctxAudio.createBuffer(1, float32.length, SAMPLE_RATE_OUT);
+    buf.getChannelData(0).set(float32);
+
+    const srcNode = ctxAudio.createBufferSource();
+    srcNode.buffer = buf;
+    srcNode.connect(ctxAudio.destination);
+
+    const now = ctxAudio.currentTime;
+    if (nextPlayTime < now) nextPlayTime = now + 0.03;
+    srcNode.start(nextPlayTime);
+    nextPlayTime += buf.duration;
+
+    activeSources++;
+    voiceState = 'SPEAKING';
+    setEmotion('speaking', liveTextBuf || 'বলছি...');
+
+    srcNode.onended = () => {
+      activeSources = Math.max(0, activeSources - 1);
+      if (activeSources === 0 && isSetupComplete) {
+        voiceState = 'LISTENING';
+        setEmotion('listening', 'আমি শুনছি, বলো...');
+      }
+    };
+  }
+
+  // Send 16kHz PCM chunk via GeminiWebSocketClient protocol
+  function sendAudioChunk(pcm) {
+    if (!ws || ws.readyState !== WebSocket.OPEN || !isSetupComplete) return;
+    if (isAiSpeaking()) return; // Echo guard from AudioStreamSender.kt
+    try {
+      const b64 = arrayBufferToBase64(pcm.buffer);
+      ws.send(JSON.stringify({
+        realtimeInput: {
+          mediaChunks: [{
+            mimeType: 'audio/pcm;rate=16000',
+            data: b64
+          }]
+        }
+      }));
+    } catch {}
+  }
+
+  function sendTextMessage(text) {
+    if (!ws || ws.readyState !== WebSocket.OPEN || !isSetupComplete) {
+      showToast('আগে API সেটিংস থেকে কানেক্ট করো');
+      return;
+    }
+    liveTextBuf = '';
+    voiceState = 'THINKING';
+    setEmotion('thinking', `ভাবছি: "${text}"`);
+    ws.send(JSON.stringify({
+      clientContent: {
+        turns: [{
+          role: 'user',
+          parts: [{ text }]
+        }],
+        turnComplete: true
+      }
+    }));
+  }
+
+  // Start Mic Recorder (matches AudioRecorder.kt + EchoCancellationManager.kt)
+  async function startMicStream() {
+    if (micStream) return;
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      showToast('মাইক্রোফোন সাপোর্ট নেই');
+      return;
+    }
+    const ctxAudio = ensureAudioCtx();
+    micStream = await navigator.mediaDevices.getUserMedia({
+      audio: {
+        channelCount: 1,
+        echoCancellation: true,
+        noiseSuppression: true,
+        autoGainControl: true
+      },
+      video: false
+    });
+    micSource = ctxAudio.createMediaStreamSource(micStream);
+    micProcessor = ctxAudio.createScriptProcessor(2048, 1, 1);
+    micProcessor.onaudioprocess = (ev) => {
+      if (!isSetupComplete) return;
+      const input = ev.inputBuffer.getChannelData(0);
+      const pcm = downsampleTo16kPCM(input, ctxAudio.sampleRate);
+      const rms = calcRmsInt16(pcm);
+
+      if (!isAiSpeaking()) {
+        voiceAmp = Math.max(voiceAmp * 0.8, Math.min(1, rms * 14));
+        // RMS VAD logic from VoiceActivityDetector.kt
+        if (rms > VAD_THRESHOLD) {
+          vadSilenceCount = 0;
+          vadSpeechCount++;
+          if (!vadActive && vadSpeechCount >= VAD_SPEECH_FRAMES) {
+            vadActive = true;
+            voiceState = 'LISTENING';
+            setEmotion('listening', 'শুনছি...');
+          }
+        } else {
+          vadSpeechCount = 0;
+          if (vadActive) {
+            vadSilenceCount++;
+            if (vadSilenceCount >= VAD_SILENCE_FRAMES) {
+              vadActive = false;
+              vadSilenceCount = 0;
+              voiceState = 'THINKING';
+              setEmotion('thinking', 'ভাবছি...');
+            }
+          }
+        }
+        sendAudioChunk(pcm);
+      }
+    };
+    micSource.connect(micProcessor);
+    micProcessor.connect(ctxAudio.destination);
+    listening = true;
+    micBtn.textContent = '⏹️ থামাও';
+    micBtn.classList.add('active-toggle');
+  }
+
+  function stopMicStream() {
+    if (micProcessor) { try { micProcessor.disconnect(); } catch {} micProcessor = null; }
+    if (micSource) { try { micSource.disconnect(); } catch {} micSource = null; }
+    if (micStream) { micStream.getTracks().forEach(t => t.stop()); micStream = null; }
+    listening = false;
+    micBtn.textContent = '🎤 কথা বলো';
+    micBtn.classList.remove('active-toggle');
+  }
+
+  // Gemini Live WebSocket connect (matches GeminiWebSocketClient.kt + ConnectionManager.kt)
+  function connectGeminiLive(autoStartMic) {
+    const apiKey = apiKeyInput.value.trim();
+    if (!apiKey) {
+      showToast('আগে Gemini API Key বসাও!');
+      modalOverlay.classList.add('open');
+      apiKeyInput.focus();
+      return;
+    }
+    saveLivePrefs();
+    userInitiatedDisconnect = false;
+    clearTimeout(reconnectTimer);
+    if (ws) { try { ws.close(); } catch {} ws = null; }
+    isSetupComplete = false;
+    setWsBadge('কানেক্ট হচ্ছে...', false);
+    setEmotion('thinking', 'Gemini Live এ কানেক্ট হচ্ছে...');
+
+    const url = `${GEMINI_WS_BASE}?key=${encodeURIComponent(apiKey)}`;
+    try {
+      ws = new WebSocket(url);
+    } catch (e) {
+      setWsBadge('ব্যর্থ', false);
+      showToast('WebSocket সংযোগ তৈরি করা যায়নি');
+      return;
+    }
+
+    ws.onopen = () => {
+      const setup = {
+        setup: {
+          model: modelSelect.value,
+          generationConfig: {
+            responseModalities: ['AUDIO'],
+            speechConfig: {
+              voiceConfig: {
+                prebuiltVoiceConfig: {
+                  voiceName: voiceSelect.value
+                }
+              }
+            }
+          },
+          systemInstruction: {
+            parts: [{ text: systemPromptInput.value.trim() || 'তুমি আমার কিউট ডেস্ক এআই বাডি।' }]
+          }
+        }
+      };
+      ws.send(JSON.stringify(setup));
+    };
+
+    ws.onmessage = async (ev) => {
+      try {
+        const raw = ev.data instanceof Blob ? await ev.data.text() : ev.data;
+        const obj = JSON.parse(raw);
+
+        if (obj.setupComplete !== undefined) {
+          isSetupComplete = true;
+          reconnectAttempts = 0;
+          voiceState = 'LISTENING';
+          setWsBadge('লাইভ যুক্ত ✅', true);
+          setEmotion('happy', 'Gemini Live প্রস্তুত! সরাসরি কথা বলো।');
+          showToast('Gemini Live সংযোগ সফল!');
+          if (autoStartMic) {
+            startMicStream().catch(() => {
+              showToast('মাইক অনুমতি পাওয়া যায়নি — টেক্সট পাঠিয়ে টেস্ট করো');
+            });
+          }
+          return;
+        }
+
+        const sc = obj.serverContent;
+        if (!sc) return;
+        const mt = sc.modelTurn;
+        if (mt && Array.isArray(mt.parts)) {
+          for (const part of mt.parts) {
+            if (part.inlineData && part.inlineData.data) {
+              playPcm24k(part.inlineData.data);
+            }
+            if (part.text) {
+              liveTextBuf = (liveTextBuf + ' ' + part.text).trim().slice(-140);
+              statusText.textContent = liveTextBuf;
+            }
+          }
+        }
+        if (sc.turnComplete) {
+          liveTextBuf = '';
+          if (activeSources === 0) {
+            voiceState = 'LISTENING';
+            setEmotion('listening', 'বলো, আমি শুনছি...');
+          }
+        }
+      } catch {}
+    };
+
+    ws.onerror = () => {
+      setWsBadge('সংযোগ ত্রুটি', false);
+    };
+
+    ws.onclose = () => {
+      isSetupComplete = false;
+      stopMicStream();
+      if (userInitiatedDisconnect) {
+        setWsBadge('বিচ্ছিন্ন', false);
+        voiceState = 'IDLE';
+        setEmotion('normal');
+        return;
+      }
+      if (reconnectAttempts < MAX_RECONNECT) {
+        reconnectAttempts++;
+        setWsBadge(`রিকানেক্ট (${reconnectAttempts}/${MAX_RECONNECT})`, false);
+        reconnectTimer = setTimeout(() => connectGeminiLive(autoStartMic), 3000);
+      } else {
+        setWsBadge('বিচ্ছিন্ন (API Key চেক করো)', false);
+        voiceState = 'IDLE';
+        setEmotion('surprised', 'কানেকশন বিচ্ছিন্ন হয়েছে — API Key ও নেট চেক করো।');
+      }
+    };
+  }
+
+  function disconnectGeminiLive() {
+    userInitiatedDisconnect = true;
+    clearTimeout(reconnectTimer);
+    stopMicStream();
+    if (ws) { try { ws.close(1000, 'Bye'); } catch {} ws = null; }
+    isSetupComplete = false;
+    voiceState = 'IDLE';
+    setWsBadge('বিচ্ছিন্ন', false);
+    setEmotion('normal', 'সংযোগ বন্ধ হয়েছে।');
+    showToast('Gemini Live সংযোগ বন্ধ');
+  }
+
+  micBtn.addEventListener('click', () => {
+    if (listening || isSetupComplete) {
+      if (listening) {
+        stopMicStream();
+        showToast('মাইক বন্ধ করা হয়েছে');
+      } else {
+        startMicStream().catch(() => showToast('মাইক অনুমতি পাওয়া যায়নি'));
+      }
+      return;
+    }
+    connectGeminiLive(true);
+  });
+
+  saveLiveBtn.addEventListener('click', () => {
+    connectGeminiLive(false);
+  });
+
+  disconnectLiveBtn.addEventListener('click', disconnectGeminiLive);
+
+  sendTextBtn.addEventListener('click', () => {
+    const txt = textPromptInput.value.trim();
+    if (!txt) return;
+    sendTextMessage(txt);
+    textPromptInput.value = '';
+  });
+  textPromptInput.addEventListener('keydown', (ev) => {
+    if (ev.key === 'Enter') {
+      ev.preventDefault();
+      sendTextBtn.click();
+    }
+  });
+
+    // Tap face for playful reaction
+  canvas.addEventListener('click', () => {
+    const cycle = ['happy', 'wink', 'surprised', 'normal'];
+    const next = cycle[(cycle.indexOf(currentEmotion) + 1) % cycle.length];
+    setEmotion(next);
+  });
+
+  // Real-time front camera motion tracking (100% on-device, private)
+  let motionTimer = null;
+  function stopCameraTracking() {
+    camActive = false;
+    prevFrame = null;
+    if (motionTimer) { clearInterval(motionTimer); motionTimer = null; }
+    if (camStream) {
+      camStream.getTracks().forEach(t => t.stop());
+      camStream = null;
+    }
+    camVideo.srcObject = null;
+    camPreviewWrap.classList.remove('active');
+    camBtn.classList.remove('active-toggle');
+    camBtn.textContent = '📷 ক্যামেরা ট্র্যাক';
+  }
+
+  function processMotionFrame() {
+    if (!camActive || camVideo.readyState < 2) return;
+    const mw = motionCanvas.width;
+    const mh = motionCanvas.height;
+    motionCtx.save();
+    // Mirror horizontally so moving left maps to left on screen
+    motionCtx.translate(mw, 0);
+    motionCtx.scale(-1, 1);
+    motionCtx.drawImage(camVideo, 0, 0, mw, mh);
+    motionCtx.restore();
+
+    const frame = motionCtx.getImageData(0, 0, mw, mh).data;
+    const gray = new Uint8Array(mw * mh);
+    for (let i = 0, p = 0; i < frame.length; i += 4, p++) {
+      gray[p] = (frame[i] * 0.299 + frame[i + 1] * 0.587 + frame[i + 2] * 0.114) | 0;
+    }
+
+    if (prevFrame) {
+      let sumX = 0, sumY = 0, count = 0;
+      const threshold = 26;
+      for (let y = 0; y < mh; y++) {
+        for (let x = 0; x < mw; x++) {
+          const idx = y * mw + x;
+          const diff = Math.abs(gray[idx] - prevFrame[idx]);
+          if (diff > threshold) {
+            sumX += x;
+            sumY += y;
+            count++;
+          }
+        }
+      }
+      if (count > 16) {
+        const cx = sumX / count / mw; // 0..1
+        const cy = sumY / count / mh; // 0..1
+        targetLookX = Math.max(-1, Math.min(1, (cx - 0.5) * 2.4));
+        targetLookY = Math.max(-1, Math.min(1, (cy - 0.5) * 2.0));
+        camTrackMarker.style.left = `${(cx * 100).toFixed(1)}%`;
+        camTrackMarker.style.top = `${(cy * 100).toFixed(1)}%`;
+        lastMotionAt = performance.now();
+        if (currentEmotion === 'sleepy') setEmotion('surprised', 'ওহো! তুমি চলে এসেছ!');
+      }
+    }
+    prevFrame = gray;
+  }
+
+  camBtn.addEventListener('click', async () => {
+    if (camActive) {
+      stopCameraTracking();
+      showToast('ক্যামেরা ট্র্যাকিং বন্ধ হয়েছে');
+      setEmotion('normal');
+      return;
+    }
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      showToast('এই ব্রাউজারে ক্যামেরা সাপোর্ট নেই — অ্যান্ড্রয়েড ক্রোম বা অ্যাপে চালু হবে');
+      setEmotion('thinking', 'এখানে ক্যামেরা নেই — আঙুল বা মাউস নাড়ালে ফেস ঘুরবে!');
+      return;
+    }
+    try {
+      camStream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: 'user', width: { ideal: 160 }, height: { ideal: 120 } },
+        audio: false
+      });
+      camVideo.srcObject = camStream;
+      camActive = true;
+      prevFrame = null;
+      camPreviewWrap.classList.add('active');
+      camBtn.classList.add('active-toggle');
+      camBtn.textContent = '✅ ট্র্যাকিং অন';
+      setEmotion('listening', 'ক্যামেরা চালু! সামনে নড়লে আমি তোমাকে দেখে ফেস ঘোরাব।');
+      showToast('ক্যামেরা মোশন ট্র্যাকিং চালু হয়েছে (সম্পূর্ণ অফলাইন ও নিরাপদ)');
+      if (motionTimer) clearInterval(motionTimer);
+      motionTimer = setInterval(processMotionFrame, 110);
+    } catch {
+      showToast('ক্যামেরা অনুমতি পাওয়া যায়নি — ব্রাউজার সেটিংস চেক করো');
+      setEmotion('surprised', 'ক্যামেরা পারমিশন দিলে আমি তোমাকে দেখে ফেস ঘোরাব!');
+    }
+  });
+
+  // Eye tracks pointer/touch
+  window.addEventListener('pointermove', (ev) => {
+    if (drag) return;
+    const rect = canvas.getBoundingClientRect();
+    const cx = rect.left + rect.width / 2;
+    const cy = rect.top + rect.height / 2;
+    targetLookX = Math.max(-1, Math.min(1, (ev.clientX - cx) / (rect.width * 0.6 || 200)));
+    targetLookY = Math.max(-1, Math.min(1, (ev.clientY - cy) / (rect.height * 0.6 || 150)));
+  });
+
+  // Modal & code tabs
+  function renderCodeTab(tab) {
+    activeTab = tab;
+    codeDisplay.textContent = CODE_SNIPPETS[tab] || '';
+    document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
+  }
+  guideBtn.addEventListener('click', () => {
+    renderCodeTab(activeTab);
+    modalOverlay.classList.add('open');
+  });
+  closeModalBtn.addEventListener('click', () => modalOverlay.classList.remove('open'));
+  modalOverlay.addEventListener('click', (ev) => {
+    if (ev.target === modalOverlay) modalOverlay.classList.remove('open');
+  });
+  codeTabs.addEventListener('click', (ev) => {
+    const btn = ev.target.closest('.tab-btn');
+    if (btn) renderCodeTab(btn.dataset.tab);
+  });
+  copyCodeBtn.addEventListener('click', async () => {
+    const text = CODE_SNIPPETS[activeTab] || '';
+    try {
+      await navigator.clipboard.writeText(text);
+      showToast('কোড কপি করা হয়েছে!');
+    } catch {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      ta.remove();
+      showToast('কোড কপি করা হয়েছে!');
+    }
+  });
+
+  // Canvas resizing
+  function resizeCanvas() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const w = canvas.clientWidth || 300;
+    const h = canvas.clientHeight || 180;
+    canvas.width = Math.floor(w * dpr);
+    canvas.height = Math.floor(h * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  window.addEventListener('resize', resizeCanvas);
+
+  // Rounded rect helper
+  function roundRect(x, y, w, h, r) {
+    const rr = Math.min(r, w / 2, h / 2);
+    ctx.beginPath();
+    ctx.moveTo(x + rr, y);
+    ctx.arcTo(x + w, y, x + w, y + h, rr);
+    ctx.arcTo(x + w, y + h, x, y + h, rr);
+    ctx.arcTo(x, y + h, x, y, rr);
+    ctx.arcTo(x, y, x + w, y, rr);
+    ctx.closePath();
+  }
+
+  // Cute tiny heart helper
+  function drawHeart(x, y, size, color, alpha) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = color;
+    ctx.shadowColor = color;
+    ctx.shadowBlur = 12;
+    ctx.beginPath();
+    ctx.moveTo(0, size * 0.35);
+    ctx.bezierCurveTo(-size, -size * 0.35, -size * 0.55, -size * 1.15, 0, -size * 0.45);
+    ctx.bezierCurveTo(size * 0.55, -size * 1.15, size, -size * 0.35, 0, size * 0.35);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // Animated Cute Kawaii Robot Face Renderer with 3D Head-Turn Parallax
+  function drawFace(now) {
+    const w = canvas.clientWidth || 300;
+    const h = canvas.clientHeight || 180;
+    const t = (now - startTime) / 1000;
+    const theme = THEMES[themeIdx];
+
+    ctx.clearRect(0, 0, w, h);
+
+    // Subtle idle saccades when user isn't moving in front of camera
+    if (now > nextSaccadeAt && currentEmotion !== 'sleepy' && now - lastMotionAt > 2500) {
+      nextSaccadeAt = now + 2600 + Math.random() * 2400;
+      if (Math.random() < 0.65) {
+        targetLookX = (Math.random() - 0.5) * 0.65;
+        targetLookY = (Math.random() - 0.5) * 0.35;
+      }
+    }
+
+    // Decay live audio amplitude smoothly for natural lip-sync
+    voiceAmp *= 0.86;
+
+    // Smooth look interpolation (gives natural robot head-turn inertia)
+    lookX += (targetLookX - lookX) * 0.09;
+    lookY += (targetLookY - lookY) * 0.09;
+
+    // Auto blink
+    if (now > nextBlinkAt && currentEmotion !== 'sleepy') {
+      blinkState = 1;
+      nextBlinkAt = now + 2500 + Math.random() * 3200;
+    }
+    blinkState *= 0.76;
+
+    // Head scale based on canvas
+    const unit = Math.min(w * 0.42, h * 0.66);
+    const cx = w / 2;
+    const breathe = Math.sin(t * 2.2) * (unit * 0.022);
+    const cy = h / 2 + breathe - unit * 0.03;
+
+    // Soft ambient halo
+    const halo = ctx.createRadialGradient(cx, cy, unit * 0.12, cx, cy, unit * 1.25);
+    halo.addColorStop(0, theme.soft);
+    halo.addColorStop(1, 'transparent');
+    ctx.fillStyle = halo;
+    ctx.beginPath();
+    ctx.arc(cx, cy, unit * 1.25, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Subtle 3D glossy robot visor frame that turns slightly with lookX/lookY
+    const visorW = unit * 1.98;
+    const visorH = unit * 1.32;
+    const visorX = cx - visorW / 2 + lookX * unit * 0.06;
+    const visorY = cy - visorH / 2 + lookY * unit * 0.04;
+    const visorR = unit * 0.46;
+
+    ctx.save();
+    // Visor outer tilt feel via slight horizontal skew shift
+    ctx.translate(cx, cy);
+    ctx.rotate(lookX * 0.045);
+    ctx.translate(-cx, -cy);
+
+    const visorGrad = ctx.createLinearGradient(visorX, visorY, visorX, visorY + visorH);
+    visorGrad.addColorStop(0, 'rgba(18, 28, 48, 0.92)');
+    visorGrad.addColorStop(1, 'rgba(4, 8, 16, 0.96)');
+    roundRect(visorX, visorY, visorW, visorH, visorR);
+    ctx.fillStyle = visorGrad;
+    ctx.shadowColor = theme.glow;
+    ctx.shadowBlur = 24;
+    ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.lineWidth = Math.max(2, unit * 0.024);
+    ctx.strokeStyle = theme.main + '55';
+    ctx.stroke();
+
+    // Glossy top glass reflection
+    ctx.save();
+    roundRect(visorX + unit * 0.14, visorY + unit * 0.08, visorW - unit * 0.28, visorH * 0.34, visorR * 0.72);
+    const sheen = ctx.createLinearGradient(0, visorY, 0, visorY + visorH * 0.42);
+    sheen.addColorStop(0, 'rgba(255, 255, 255, 0.09)');
+    sheen.addColorStop(1, 'rgba(255, 255, 255, 0.0)');
+    ctx.fillStyle = sheen;
+    ctx.fill();
+    ctx.restore();
+
+    // Parallax offsets (eyes move most, cheeks medium, mouth gentle)
+    const offsetX = lookX * (unit * 0.22);
+    const offsetY = lookY * (unit * 0.13);
+
+    // Cute rosy blushing cheeks
+    const cheekY = cy + unit * 0.22 + offsetY * 0.72;
+    const cheekGap = unit * 0.98;
+    const blushBoost = (currentEmotion === 'happy' || currentEmotion === 'wink' || currentEmotion === 'speaking') ? 0.56 : 0.34;
+    [-1, 1].forEach((side) => {
+      const chx = cx + side * cheekGap / 2 + offsetX * 0.8;
+      const cg = ctx.createRadialGradient(chx, cheekY, 2, chx, cheekY, unit * 0.22);
+      cg.addColorStop(0, `rgba(255, 118, 178, ${blushBoost})`);
+      cg.addColorStop(1, 'rgba(255, 118, 178, 0)');
+      ctx.fillStyle = cg;
+      ctx.beginPath();
+      ctx.ellipse(chx, cheekY, unit * 0.22, unit * 0.12, 0, 0, Math.PI * 2);
+      ctx.fill();
+    });
+
+    // Eye geometry (slightly rounder & cuter)
+    const eyeGap = unit * 0.74;
+    let eyeW = unit * 0.44;
+    let eyeH = unit * 0.50;
+    if (currentEmotion === 'surprised') { eyeW *= 1.08; eyeH *= 1.15; }
+    if (currentEmotion === 'listening') { eyeW *= 1.04; eyeH *= 1.06 + Math.sin(t * 7) * 0.04; }
+    if (currentEmotion === 'sleepy') { eyeH *= 0.16; }
+
+    // Draw Cute Expressive Eyes + Eyebrows
+    [-1, 1].forEach((side) => {
+      const ex = cx + side * eyeGap / 2 + offsetX;
+      const ey = cy - unit * 0.08 + offsetY;
+      let hScale = 1 - blinkState * 0.93;
+      if (currentEmotion === 'wink' && side === 1) hScale = 0.12;
+      if (currentEmotion === 'thinking' && side === 1) hScale *= 0.72;
+      const curH = Math.max(5, eyeH * hScale);
+
+      // Soft curved eyebrows for extra personality
+      ctx.save();
+      ctx.strokeStyle = theme.main;
+      ctx.globalAlpha = 0.55;
+      ctx.lineWidth = Math.max(2.5, unit * 0.036);
+      ctx.lineCap = 'round';
+      let browLift = 0;
+      let browTilt = 0;
+      if (currentEmotion === 'surprised') browLift = -unit * 0.09;
+      if (currentEmotion === 'thinking') { browLift = side === -1 ? -unit * 0.07 : unit * 0.02; browTilt = side * 0.14; }
+      if (currentEmotion === 'happy') browLift = -unit * 0.05;
+      ctx.beginPath();
+      ctx.moveTo(ex - eyeW * 0.3, ey - eyeH * 0.62 + browLift - browTilt * unit * 0.25);
+      ctx.quadraticCurveTo(ex, ey - eyeH * 0.76 + browLift, ex + eyeW * 0.3, ey - eyeH * 0.62 + browLift + browTilt * unit * 0.25);
+      ctx.stroke();
+      ctx.restore();
+
+      ctx.save();
+      ctx.shadowColor = theme.glow;
+      ctx.shadowBlur = currentEmotion === 'listening' ? 28 + Math.sin(t * 9) * 8 : 22;
+
+      if (currentEmotion === 'happy' || (currentEmotion === 'wink' && side === 1)) {
+        // Joyful thick curved ^ happy eyes
+        ctx.strokeStyle = theme.main;
+        ctx.lineWidth = Math.max(6, unit * 0.105);
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.arc(ex, ey + unit * 0.08, eyeW * 0.44, Math.PI * 1.12, Math.PI * 1.88);
+        ctx.stroke();
+      } else {
+        // Vertical glowing gradient rounded eye
+        const eg = ctx.createLinearGradient(ex, ey - curH / 2, ex, ey + curH / 2);
+        eg.addColorStop(0, '#f0f9ff');
+        eg.addColorStop(0.28, theme.main);
+        eg.addColorStop(1, theme.main);
+        ctx.fillStyle = eg;
+        roundRect(ex - eyeW / 2, ey - curH / 2, eyeW, curH, Math.min(eyeW, curH) * 0.48);
+        ctx.fill();
+
+        // Dual kawaii catchlight sparkles
+        if (curH > unit * 0.2) {
+          ctx.shadowBlur = 0;
+          ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
+          ctx.beginPath();
+          ctx.arc(ex - eyeW * 0.16, ey - curH * 0.19, eyeW * 0.16, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.fillStyle = 'rgba(255, 255, 255, 0.72)';
+          ctx.beginPath();
+          ctx.arc(ex + eyeW * 0.15, ey + curH * 0.16, eyeW * 0.08, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+      ctx.restore();
+    });
+
+    // Cute Kawaii Mouth / Voice Equalizer
+    const mx = cx + offsetX * 0.52;
+    const my = cy + unit * 0.34 + offsetY * 0.4;
+
+    ctx.save();
+    ctx.strokeStyle = theme.main;
+    ctx.fillStyle = theme.main;
+    ctx.shadowColor = theme.glow;
+    ctx.shadowBlur = 14;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = Math.max(3.5, unit * 0.056);
+
+    if (currentEmotion === 'listening') {
+      // Soft glowing animated equalizer bars
+      const bars = 7;
+      const spacing = unit * 0.095;
+      for (let i = 0; i < bars; i++) {
+        const bx = mx + (i - (bars - 1) / 2) * spacing;
+        const wave = Math.max(Math.abs(Math.sin(t * 7 + i * 0.9)) * 0.55, voiceAmp);
+        const bh = Math.max(4, unit * (0.04 + 0.14 * wave * (1 - Math.abs(i - 3) * 0.15)));
+        roundRect(bx - 2.5, my - bh / 2, 5, bh, 3);
+        ctx.fill();
+      }
+    } else if (currentEmotion === 'speaking') {
+      // Cute bouncing open smile with tiny rosy tongue
+      const talkOpen = unit * (0.05 + Math.max(voiceAmp * 0.18, Math.abs(Math.sin(t * 14)) * 0.07));
+      ctx.beginPath();
+      ctx.arc(mx, my - unit * 0.02, unit * 0.15, 0, Math.PI, false);
+      ctx.quadraticCurveTo(mx, my + talkOpen, mx - unit * 0.15, my - unit * 0.02);
+      ctx.fillStyle = '#0f172a';
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = '#fb7185';
+      ctx.beginPath();
+      ctx.ellipse(mx, my + Math.max(2, talkOpen * 0.42), unit * 0.075, unit * 0.048, 0, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (currentEmotion === 'happy') {
+      // Cute wide joyful D-smile with rosy tongue
+      ctx.beginPath();
+      ctx.arc(mx, my - unit * 0.05, unit * 0.19, 0.1 * Math.PI, 0.9 * Math.PI, false);
+      ctx.closePath();
+      ctx.fillStyle = '#fb7185';
+      ctx.fill();
+      ctx.stroke();
+      // Floating glowing heart
+      const hy = cy - unit * 0.48 - ((t * 16) % 20);
+      drawHeart(cx + unit * 0.72, hy, unit * 0.13, '#fb7185', 0.85);
+    } else if (currentEmotion === 'wink') {
+      // Playful cat smile w
+      ctx.beginPath();
+      ctx.arc(mx - unit * 0.09, my - unit * 0.03, unit * 0.095, 0.1 * Math.PI, 0.95 * Math.PI);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(mx + unit * 0.09, my - unit * 0.03, unit * 0.095, 0.05 * Math.PI, 0.9 * Math.PI);
+      ctx.stroke();
+      drawHeart(cx - unit * 0.72, cy - unit * 0.42 - Math.sin(t * 4) * 5, unit * 0.11, '#fb7185', 0.8);
+    } else if (currentEmotion === 'surprised') {
+      ctx.beginPath();
+      ctx.ellipse(mx, my + 2, unit * 0.085, unit * 0.11, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    } else if (currentEmotion === 'thinking') {
+      ctx.beginPath();
+      ctx.moveTo(mx - unit * 0.14, my + 2);
+      ctx.quadraticCurveTo(mx, my - 4, mx + unit * 0.14, my + 2);
+      ctx.stroke();
+    } else if (currentEmotion === 'sleepy') {
+      ctx.beginPath();
+      ctx.arc(mx, my + 2, unit * 0.045, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.shadowBlur = 8;
+      ctx.font = `700 ${Math.max(12, unit * 0.2)}px system-ui, sans-serif`;
+      const zy = cy - unit * 0.35 - ((t * 18) % 24);
+      ctx.globalAlpha = 0.78;
+      ctx.fillText('z', cx + unit * 0.65, zy);
+      ctx.font = `700 ${Math.max(10, unit * 0.14)}px system-ui, sans-serif`;
+      ctx.fillText('z', cx + unit * 0.81, zy - 14);
+    } else {
+      // Cute gentle cat smile (w)
+      ctx.beginPath();
+      ctx.arc(mx - unit * 0.085, my - unit * 0.03, unit * 0.088, 0.12 * Math.PI, 0.95 * Math.PI);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(mx + unit * 0.085, my - unit * 0.03, unit * 0.088, 0.05 * Math.PI, 0.88 * Math.PI);
+      ctx.stroke();
+    }
+    ctx.restore();
+    ctx.restore();
+
+    requestAnimationFrame(drawFace);
+  }
+
+    // Init
+  applyTheme(themeIdx);
+  resizeCanvas();
+  requestAnimationFrame(drawFace);
+})();
+</script>
+</body>
+</html>
